@@ -4,12 +4,12 @@
 
 The homepage shows just two small aggregate counts. There is no sign-in page or visitor dashboard:
 
-1. **Unique browsers so far:** one count per browser that accepts optional analytics and keeps its random browser ID. It is not a guaranteed count of unique people. Clearing storage, private browsing, or using another browser/device may count the same person again. Visitors who decline are not counted.
-2. **Currently using the site:** distinct opted-in browsers with a heartbeat during the past 90 seconds. The homepage refreshes the aggregate counts every 10 seconds. This is an estimate; browser tabs closing, network loss, or blockers can delay updates.
+1. **Unique browsers so far:** one count per browser that keeps its random browser ID. Tracking starts automatically when the page loads. It is not a guaranteed count of unique people. Clearing storage, private browsing, or using another browser/device may count the same person again.
+2. **Currently using the site:** distinct browsers with a heartbeat during the past 90 seconds. The homepage refreshes the aggregate counts every 2 seconds. This is an estimate; browser tabs closing, network loss, or blockers can delay updates.
 
-Websites cannot read a visitor's MAC address. This design does not use IP or MAC addresses as identifiers. The browser creates random IDs only after consent, the Edge Function HMACs them with a server-side secret, and the database stores only the HMAC values. Supabase may process ordinary network metadata to deliver requests; TrueCalc does not save IP addresses in its analytics tables.
+Websites cannot read a visitor's MAC address. This design does not use IP or MAC addresses as identifiers. The browser creates random IDs when the page loads, the Edge Function HMACs them with a server-side secret, and the database stores only the HMAC values. Supabase may process ordinary network metadata to deliver requests; TrueCalc does not save IP addresses in its analytics tables.
 
-The homepage always fetches the two aggregate counts; that request contains no browser identifier. Declining prevents random browser/session IDs and heartbeats from being sent. The prompt appears after 10 seconds only when no choice is saved. For withdrawal or deletion requests after opting in, use the site-owner contact address shown in the footer; deleting local browser storage alone does not send a server-side deletion request.
+The homepage always fetches the two aggregate counts; that request contains no browser identifier. Automatic visit counting sends only random browser/session IDs and fixed presence actions; calculator inputs, results, URL paths, and query strings are not sent. For deletion requests, use the site-owner contact address shown in the footer; deleting local browser storage alone does not send a server-side deletion request.
 
 ## Setup one step at a time
 
@@ -59,14 +59,14 @@ Deploy the public ingestion endpoint:
 supabase functions deploy collect-analytics --no-verify-jwt
 ```
 
-The collector is public so opted-in anonymous visitors can send heartbeats. It accepts only the three expected values (`visitor_id`, `session_id`, `action`), exact site Origin, configured publishable key, and four fixed actions. It HMACs IDs server-side and calls the database with the service-role credential. Browser users have no direct table read/write privileges. Origin checks and public keys are not rate limits; monitor usage and enable provider/WAF protection if needed.
+The collector is public so visitors can send heartbeats. It accepts only the three expected values (`visitor_id`, `session_id`, `action`), exact site Origin, configured publishable key, and four fixed actions. It HMACs IDs server-side and calls the database with the service-role credential. Browser users have no direct table read/write privileges. Origin checks and public keys are not rate limits; monitor usage and enable provider/WAF protection if needed.
 
 ### 4. Test
 
 1. Deploy the site and open the homepage.
-2. Accept optional anonymous counting. The unique count should increase; the active count should show the browser within about 90 seconds.
-3. Open the homepage in another browser and accept. The unique count should rise for that browser.
-4. Decline in the prompt. For a later withdrawal, use the contact address in the footer and process deletion of the browser's visitor record and related sessions.
+2. Open the homepage. The unique count should increase after the collector records the browser; the active count should show it within about 90 seconds.
+3. Open the homepage in another browser. The unique count should rise for that browser.
+4. For a deletion request, use the contact address in the footer and process deletion of the browser's visitor record and related sessions.
 5. Test the public RPC: it should return only `active_visitors` and `unique_visitors`; direct anonymous reads of either table must fail.
 
 No live counts appear until the public-count SQL, function secrets, function deployment, and site deployment are configured. The free Supabase plan has quotas—verify current limits and monitor usage before public launch.

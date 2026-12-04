@@ -248,19 +248,14 @@ test("calculator API rejects unknown tools", () => {
   assert.throws(() => calculators.calculate("unknown", {}), /Unknown calculator/);
 });
 
-test("analytics collects nothing before explicit consent", () => {
+test("analytics starts automatically and sends only random visitor/session IDs", async () => {
   const requests = [];
-  const listeners = {};
-  let consentTimer;
-  let consentDelay;
   const localStorage = createMemoryStorage();
   const sessionStorage = createMemoryStorage();
-  const elements = {
-    analyticsConsent: { hidden: true },
-    analyticsConsentStatus: { textContent: "" },
-    analyticsAccept: { addEventListener(name, callback) { listeners.accept = callback; } },
-    analyticsReject: { addEventListener(name, callback) { listeners.reject = callback; } },
-  };
+  let pagehide;
+  let heartbeat;
+  let heartbeatDelay;
+  localStorage.setItem("easycalc-analytics-consent", "denied");
   const window = {
     EASYCALC_SUPABASE_CONFIG: {
       url: "https://project.supabase.co",
@@ -275,120 +270,41 @@ test("analytics collects nothing before explicit consent", () => {
       requests.push({ url, payload: JSON.parse(options.body) });
       return { ok: true, status: 202 };
     },
-    addEventListener() {},
-    setTimeout(callback, delay) {
-      consentTimer = callback;
-      consentDelay = delay;
+    addEventListener(name, callback) {
+      if (name === "pagehide") pagehide = callback;
+    },
+    setInterval(callback, delay) {
+      heartbeat = callback;
+      heartbeatDelay = delay;
       return 1;
     },
-    setInterval() { return 1; },
-    clearInterval() {},
   };
-  const document = { getElementById: (id) => elements[id] || null };
+  const document = { getElementById() { return null; } };
   const source = fs.readFileSync(path.join(__dirname, "../js/analytics.js"), "utf8");
   vm.runInNewContext(source, { window, document, console });
 
-  assert.equal(requests.length, 0);
-  assert.equal(elements.analyticsConsent.hidden, true);
-  assert.equal(consentDelay, 10_000);
-  assert.equal(typeof consentTimer, "function");
-  consentTimer();
-  assert.equal(elements.analyticsConsent.hidden, false);
-  assert.equal(
-    elements.analyticsConsentStatus.textContent,
-    "Allow consent to count anonymous visits; your calculator inputs and results are never collected.",
-  );
-  assert.equal(typeof listeners.accept, "function");
-});
-
-test("analytics consent prompt stays hidden if consent was saved during the delay", () => {
-  let consentTimer;
-  const localStorage = createMemoryStorage();
-  const elements = {
-    analyticsConsent: { hidden: true },
-    analyticsConsentStatus: { textContent: "" },
-    analyticsAccept: { addEventListener() {} },
-    analyticsReject: { addEventListener() {} },
-  };
-  const window = {
-    EASYCALC_SUPABASE_CONFIG: {
-      url: "https://project.supabase.co",
-      publishableKey: "public-test-key",
-    },
-    localStorage,
-    sessionStorage: createMemoryStorage(),
-    crypto: require("node:crypto").webcrypto,
-    addEventListener() {},
-    setTimeout(callback) {
-      consentTimer = callback;
-      return 1;
-    },
-    setInterval() { return 1; },
-    clearInterval() {},
-  };
-  const document = { getElementById: (id) => elements[id] || null };
-  const source = fs.readFileSync(path.join(__dirname, "../js/analytics.js"), "utf8");
-  vm.runInNewContext(source, { window, document, console });
-
-  localStorage.setItem("easycalc-analytics-consent", "denied");
-  consentTimer();
-  assert.equal(elements.analyticsConsent.hidden, true);
-});
-
-test("analytics sends only random visitor/session IDs after consent and deletes on withdrawal", async () => {
-  const requests = [];
-  const listeners = {};
-  const localStorage = createMemoryStorage();
-  const sessionStorage = createMemoryStorage();
-  const elements = {
-    analyticsConsent: { hidden: true },
-    analyticsConsentStatus: { textContent: "" },
-    analyticsAccept: { addEventListener(name, callback) { listeners.accept = callback; } },
-    analyticsReject: { addEventListener(name, callback) { listeners.reject = callback; } },
-  };
-  const window = {
-    EASYCALC_SUPABASE_CONFIG: {
-      url: "https://project.supabase.co/",
-      publishableKey: "public-test-key",
-    },
-    localStorage,
-    sessionStorage,
-    crypto: require("node:crypto").webcrypto,
-    navigator: { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile" },
-    location: { pathname: "/calculators/bmi/", search: "?weight=secret" },
-    fetch: async (url, options) => {
-      requests.push({ url, payload: JSON.parse(options.body) });
-      return { ok: true, status: 202 };
-    },
-    addEventListener() {},
-    setTimeout() { return 1; },
-    setInterval() { return 1; },
-    clearInterval() {},
-  };
-  const document = { getElementById: (id) => elements[id] || null };
-  const source = fs.readFileSync(path.join(__dirname, "../js/analytics.js"), "utf8");
-  vm.runInNewContext(source, { window, document, console });
-
-  listeners.accept();
   await new Promise((resolve) => setImmediate(resolve));
 
   assert.equal(requests.length, 1);
-  assert.ok(requests.every(({ url }) => url === "https://project.supabase.co/functions/v1/collect-analytics"));
-  for (const { payload } of requests) {
-    assert.deepEqual(
-      Object.keys(payload).sort(),
-      ["action", "session_id", "visitor_id"].sort(),
-    );
-    assert.equal(payload.action, "start");
-    assert.match(payload.visitor_id, /^[0-9a-f-]{36}$/);
-    assert.match(payload.session_id, /^[0-9a-f-]{36}$/);
-  }
+  assert.equal(requests[0].url, "https://project.supabase.co/functions/v1/collect-analytics");
+  assert.deepEqual(
+    Object.keys(requests[0].payload).sort(),
+    ["action", "session_id", "visitor_id"].sort(),
+  );
+  assert.equal(requests[0].payload.action, "start");
+  assert.match(requests[0].payload.visitor_id, /^[0-9a-f-]{36}$/);
+  assert.match(requests[0].payload.session_id, /^[0-9a-f-]{36}$/);
+  assert.equal(heartbeatDelay, 30_000);
+  assert.equal(typeof pagehide, "function");
 
-  listeners.reject();
+  heartbeat();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(requests[1].payload.action, "forget");
-  assert.equal(localStorage.getItem("easycalc-analytics-visitor"), null);
-  assert.equal(requests.length, 2);
+  assert.equal(requests[1].payload.action, "ping");
+
+  pagehide();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(requests[2].payload.action, "end");
+  assert.equal(requests.length, 3);
 });
 
 test("public homepage count widget requests and renders only the two aggregate counts", async () => {
@@ -432,7 +348,7 @@ test("public homepage count widget requests and renders only the two aggregate c
   assert.equal(activeCount.textContent, "3");
   assert.equal(uniqueCount.textContent, "27");
   assert.equal(status.textContent, "Live estimate");
-  assert.equal(window.pollingDelay, 10_000);
+  assert.equal(window.pollingDelay, 2_000);
 });
 
 test("public homepage count widget reports unavailable counts when the RPC fails", async () => {

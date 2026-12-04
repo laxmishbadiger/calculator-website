@@ -940,42 +940,6 @@ body.dark .calculator-feedback {
   border-top: 1px solid var(--border);
   text-align: center;
 }
-.analytics-consent {
-  position: fixed;
-  z-index: 200;
-  top: max(1rem, env(safe-area-inset-top));
-  right: max(1rem, env(safe-area-inset-right));
-  left: max(1rem, env(safe-area-inset-left));
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  max-width: 58rem;
-  margin: 0 auto;
-  padding: 1rem 1.25rem;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: var(--surface);
-  box-shadow: var(--shadow-lg);
-}
-.analytics-consent[hidden] {
-  display: none;
-}
-.analytics-consent h2 {
-  margin: 0 0 0.25rem;
-  font-size: 1rem;
-}
-.analytics-consent p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-.analytics-consent-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
 .visitor-counts {
   display: flex;
   flex-wrap: wrap;
@@ -1021,13 +985,6 @@ body.dark .calculator-feedback {
   }
   .tool-category > p {
     min-height: 0;
-  }
-  .analytics-consent {
-    align-items: stretch;
-    flex-direction: column;
-  }
-  .analytics-consent-actions > button {
-    flex: 1;
   }
   .visitor-counts {
     width: 100%;

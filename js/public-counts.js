@@ -14,7 +14,11 @@
 
   if (!activeCount || !uniqueCount || !status || !endpoint || !config.publishableKey) return;
 
+  let refreshInProgress = false;
+
   async function refresh() {
+    if (refreshInProgress) return;
+    refreshInProgress = true;
     try {
       const response = await global.fetch(endpoint, {
         method: "POST",
@@ -48,11 +52,13 @@
       uniqueCount.textContent = "—";
       status.textContent = "Counts temporarily unavailable";
       console.warn("TrueCalc visitor counts are temporarily unavailable.", error);
+    } finally {
+      refreshInProgress = false;
     }
   }
 
   void refresh();
   global.setInterval(() => {
     if (!document.hidden) void refresh();
-  }, 10_000);
+  }, 2_000);
 })(window);
