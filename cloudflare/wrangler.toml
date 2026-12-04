@@ -10,3 +10,19 @@ binding = "DB"
 database_name = "truecalc-analytics"
 database_id = "9b6e2aec-a7f6-4597-b0f0-34d975c164aa"
 migrations_dir = "migrations"
+
+[[ratelimits]]
+name = "EVENTS_RATE_LIMITER"
+namespace_id = "20261205"
+
+  [ratelimits.simple]
+  limit = 20
+  period = 60
+
+[[ratelimits]]
+name = "COUNTS_RATE_LIMITER"
+namespace_id = "20261206"
+
+  [ratelimits.simple]
+  limit = 120
+  period = 60

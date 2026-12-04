@@ -37,7 +37,7 @@ Cloudflare currently documents a Workers Free allowance of 100,000 requests per 
 
 6. Copy the deployed Worker URL (for example, `https://truecalc-analytics.<account>.workers.dev`) into `apiUrl` in `js/analytics-config.js`, then commit and push that config change so Vercel deploys it.
 
-The site will not show live counts until the D1 database and Worker are deployed and `apiUrl` points to the Worker. The Worker allows requests only from the configured site origin and returns only aggregate counts. Origin checks are not authentication and do not prevent scripted abuse; monitor usage.
+The site will not show live counts until the D1 database and Worker are deployed and `apiUrl` points to the Worker. The Worker allows browser requests only from the configured site origin and returns only aggregate counts. It also applies approximate per-source-IP limits to event and count requests using Cloudflare's Rate Limiting API; these limits are per Cloudflare location and may affect visitors sharing an IP. Origin checks and rate limits reduce abuse but are not authentication and do not prevent distributed scripted requests; monitor usage.
 
 ## Existing Supabase data
 

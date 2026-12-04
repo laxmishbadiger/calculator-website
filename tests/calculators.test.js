@@ -393,9 +393,15 @@ test("Cloudflare Worker returns only aggregate counts to the configured site ori
         };
       },
     },
+    COUNTS_RATE_LIMITER: {
+      async limit({ key }) {
+        assert.equal(key, "192.0.2.1");
+        return { success: true };
+      },
+    },
   };
   const response = await worker.fetch(new Request("https://worker.example/counts", {
-    headers: { origin: siteOrigin },
+    headers: { origin: siteOrigin, "CF-Connecting-IP": "192.0.2.1" },
   }), env);
 
   assert.equal(response.status, 200);
@@ -403,7 +409,7 @@ test("Cloudflare Worker returns only aggregate counts to the configured site ori
   assert.deepEqual(await response.json(), { active_visitors: 2, unique_visitors: 19 });
 
   const rejected = await worker.fetch(new Request("https://worker.example/counts", {
-    headers: { origin: "https://attacker.example" },
+    headers: { origin: "https://attacker.example", "CF-Connecting-IP": "192.0.2.1" },
   }), env);
   assert.equal(rejected.status, 403);
 });
@@ -415,6 +421,12 @@ test("Cloudflare Worker hashes event IDs before storing and rejects invalid acti
   const env = {
     SITE_ORIGIN: siteOrigin,
     ANALYTICS_HASH_SECRET: "test-secret-value-that-is-at-least-32-bytes",
+    EVENTS_RATE_LIMITER: {
+      async limit({ key }) {
+        assert.equal(key, "192.0.2.1");
+        return { success: true };
+      },
+    },
     DB: {
       prepare(sql) {
         return {
@@ -433,7 +445,11 @@ test("Cloudflare Worker hashes event IDs before storing and rejects invalid acti
   const sessionId = "e4d909c2-68c5-4db4-b27d-08c3d6c9df8a";
   const response = await worker.fetch(new Request("https://worker.example/events", {
     method: "POST",
-    headers: { origin: siteOrigin, "content-type": "application/json" },
+    headers: {
+      origin: siteOrigin,
+      "CF-Connecting-IP": "192.0.2.1",
+      "content-type": "application/json",
+    },
     body: JSON.stringify({ visitor_id: visitorId, session_id: sessionId, action: "start" }),
   }), env);
 
@@ -445,10 +461,74 @@ test("Cloudflare Worker hashes event IDs before storing and rejects invalid acti
 
   const invalid = await worker.fetch(new Request("https://worker.example/events", {
     method: "POST",
-    headers: { origin: siteOrigin, "content-type": "application/json" },
+    headers: {
+      origin: siteOrigin,
+      "CF-Connecting-IP": "192.0.2.1",
+      "content-type": "application/json",
+    },
     body: JSON.stringify({ visitor_id: visitorId, session_id: sessionId, action: "forget" }),
   }), env);
   assert.equal(invalid.status, 400);
+});
+
+test("Cloudflare Worker rejects over-limit requests before querying D1", async () => {
+  const { default: worker } = await import("../cloudflare/worker.mjs");
+  let databaseAccessed = false;
+  const siteOrigin = "https://truecalc.vercel.app";
+  const env = {
+    SITE_ORIGIN: siteOrigin,
+    COUNTS_RATE_LIMITER: {
+      async limit() { return { success: false }; },
+    },
+    DB: {
+      prepare() {
+        databaseAccessed = true;
+        throw new Error("D1 must not be queried after a rate limit.");
+      },
+    },
+  };
+  const response = await worker.fetch(new Request("https://worker.example/counts", {
+    headers: { origin: siteOrigin, "CF-Connecting-IP": "192.0.2.1" },
+  }), env);
+
+  assert.equal(response.status, 429);
+  assert.equal(response.headers.get("access-control-allow-origin"), siteOrigin);
+  assert.equal(databaseAccessed, false);
+});
+
+test("Cloudflare Worker rate-limits visitor events before writing to D1", async () => {
+  const { default: worker } = await import("../cloudflare/worker.mjs");
+  let databaseAccessed = false;
+  const siteOrigin = "https://truecalc.vercel.app";
+  const env = {
+    SITE_ORIGIN: siteOrigin,
+    EVENTS_RATE_LIMITER: {
+      async limit() { return { success: false }; },
+    },
+    DB: {
+      prepare() {
+        databaseAccessed = true;
+        throw new Error("D1 must not be queried after a rate limit.");
+      },
+    },
+  };
+  const response = await worker.fetch(new Request("https://worker.example/events", {
+    method: "POST",
+    headers: {
+      origin: siteOrigin,
+      "CF-Connecting-IP": "192.0.2.1",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      visitor_id: "8f14e45f-ea5b-4d34-a1b1-42654d239a3e",
+      session_id: "e4d909c2-68c5-4db4-b27d-08c3d6c9df8a",
+      action: "start",
+    }),
+  }), env);
+
+  assert.equal(response.status, 429);
+  assert.equal(response.headers.get("access-control-allow-origin"), siteOrigin);
+  assert.equal(databaseAccessed, false);
 });
 
 test("Cloudflare analytics schema keeps a unique total and indexes active sessions", () => {

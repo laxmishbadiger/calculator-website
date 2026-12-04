@@ -96,8 +96,22 @@ async function recordPresence(db, visitorId, sessionId, action) {
   return true;
 }
 
+async function applyRateLimit(request, env, origin, limiter) {
+  const clientIp = request.headers.get("CF-Connecting-IP");
+  if (!clientIp) return response(403, origin, env.SITE_ORIGIN);
+  const { success } = await limiter.limit({ key: clientIp });
+  return success ? null : response(429, origin, env.SITE_ORIGIN);
+}
+
 async function handleCounts(request, env, origin) {
   if (request.method !== "GET") return response(405, origin, env.SITE_ORIGIN);
+  const rateLimitResponse = await applyRateLimit(
+    request,
+    env,
+    origin,
+    env.COUNTS_RATE_LIMITER,
+  );
+  if (rateLimitResponse) return rateLimitResponse;
   const counts = await env.DB.prepare(`
     SELECT
       (SELECT unique_visitors FROM analytics_stats WHERE id = 1) AS unique_visitors,
@@ -125,6 +139,13 @@ async function handleCounts(request, env, origin) {
 
 async function handleEvent(request, env, origin) {
   if (request.method !== "POST") return response(405, origin, env.SITE_ORIGIN);
+  const rateLimitResponse = await applyRateLimit(
+    request,
+    env,
+    origin,
+    env.EVENTS_RATE_LIMITER,
+  );
+  if (rateLimitResponse) return rateLimitResponse;
   const contentLength = Number(request.headers.get("content-length") ?? 0);
   if (contentLength > maxBodyBytes) return response(413, origin, env.SITE_ORIGIN);
 
