@@ -6,29 +6,23 @@
 (function (global) {
   "use strict";
 
-  const config = global.EASYCALC_SUPABASE_CONFIG || {};
+  const config = global.TRUECALC_ANALYTICS_CONFIG || {};
   const activeCount = document.getElementById("activeVisitorCount");
   const uniqueCount = document.getElementById("uniqueVisitorCount");
   const status = document.getElementById("visitorCountStatus");
-  const endpoint = config.url && `${config.url.replace(/\/+$/, "")}/rest/v1/rpc/get_analytics_counts`;
+  const endpoint = config.apiUrl && `${config.apiUrl.replace(/\/+$/, "")}/counts`;
 
-  if (!activeCount || !uniqueCount || !status || !endpoint || !config.publishableKey) return;
+  if (!activeCount || !uniqueCount || !status || !endpoint) return;
 
   let refreshInProgress = false;
+  let warningShown = false;
 
   async function refresh() {
     if (refreshInProgress) return;
     refreshInProgress = true;
     try {
       const response = await global.fetch(endpoint, {
-        method: "POST",
-        headers: {
-          apikey: config.publishableKey,
-          authorization: `Bearer ${config.publishableKey}`,
-          "content-type": "application/json",
-          "cache-control": "no-store",
-        },
-        body: "{}",
+        method: "GET",
         cache: "no-store",
       });
       if (!response.ok) {
@@ -47,11 +41,15 @@
       activeCount.textContent = Number(counts.active_visitors).toLocaleString();
       uniqueCount.textContent = Number(counts.unique_visitors).toLocaleString();
       status.textContent = "Live estimate";
+      warningShown = false;
     } catch (error) {
       activeCount.textContent = "—";
       uniqueCount.textContent = "—";
       status.textContent = "Counts temporarily unavailable";
-      console.warn("TrueCalc visitor counts are temporarily unavailable.", error);
+      if (!warningShown) {
+        warningShown = true;
+        console.warn("TrueCalc visitor counts are temporarily unavailable.", error);
+      }
     } finally {
       refreshInProgress = false;
     }
@@ -60,5 +58,5 @@
   void refresh();
   global.setInterval(() => {
     if (!document.hidden) void refresh();
-  }, 2_000);
+  }, 5_000);
 })(window);

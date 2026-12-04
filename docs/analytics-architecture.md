@@ -1,76 +1,44 @@
-# TrueCalc: two public homepage counts with Supabase
+# TrueCalc visitor counts with Cloudflare D1
 
-## What this measures
+The homepage shows two aggregate counts:
 
-The homepage shows just two small aggregate counts. There is no sign-in page or visitor dashboard:
+1. **Unique browsers so far:** one count per browser that keeps its random browser ID. Tracking starts on page load. Clearing storage, private browsing, or another browser/device can count the same person again.
+2. **Currently using the site:** distinct browsers with a heartbeat during the past 90 seconds. The homepage refreshes the counts every 5 seconds.
 
-1. **Unique browsers so far:** one count per browser that keeps its random browser ID. Tracking starts automatically when the page loads. It is not a guaranteed count of unique people. Clearing storage, private browsing, or using another browser/device may count the same person again.
-2. **Currently using the site:** distinct browsers with a heartbeat during the past 90 seconds. The homepage refreshes the aggregate counts every 2 seconds. This is an estimate; browser tabs closing, network loss, or blockers can delay updates.
+The browser sends only random browser/session IDs and fixed presence actions. The Worker HMACs those IDs with a server-side secret before storing them. Calculator inputs, results, URL paths, and query strings are not sent. The database stores no IP address; Cloudflare may process normal network metadata to serve requests. Deletion requests can be sent to the contact address in the site footer.
 
-Websites cannot read a visitor's MAC address. This design does not use IP or MAC addresses as identifiers. The browser creates random IDs when the page loads, the Edge Function HMACs them with a server-side secret, and the database stores only the HMAC values. Supabase may process ordinary network metadata to deliver requests; TrueCalc does not save IP addresses in its analytics tables.
+## Free-plan setup
 
-The homepage always fetches the two aggregate counts; that request contains no browser identifier. Automatic visit counting sends only random browser/session IDs and fixed presence actions; calculator inputs, results, URL paths, and query strings are not sent. For deletion requests, use the site-owner contact address shown in the footer; deleting local browser storage alone does not send a server-side deletion request.
+Cloudflare currently documents a Workers Free allowance of 100,000 requests per day. D1 Free includes 5 million rows read per day, 100,000 rows written per day, and 5 GB of storage. The unique count is maintained in a small stats row so polling does not scan every historical visitor record. Limits and pricing can change; stay within the account's free allowances to avoid paid usage.
 
-## Setup one step at a time
+1. Create a Cloudflare account on its Free plan at [dash.cloudflare.com/sign-up](https://dash.cloudflare.com/sign-up) and install Node.js if it is not already available.
+2. From the repository root, authenticate Wrangler and create the D1 database:
 
-### 1. Supabase project values
+   ```powershell
+   npx wrangler login
+   npx wrangler d1 create truecalc-analytics
+   ```
 
-The repository's `js/supabase-config.js` should contain the project URL and **publishable** key:
+3. Copy the `database_id` from the command output into `cloudflare/wrangler.toml`. The production origin is already set there as `https://truecalc.vercel.app`; change it if the site uses a different origin.
+4. Apply the schema and create a private HMAC secret:
 
-```js
-window.EASYCALC_SUPABASE_CONFIG = Object.freeze({
-  url: "https://YOUR_PROJECT_REF.supabase.co",
-  publishableKey: "YOUR_PUBLISHABLE_KEY",
-  collectorUrl: "",
-});
-```
+   ```powershell
+   npx wrangler d1 migrations apply truecalc-analytics --remote --config cloudflare/wrangler.toml
+   node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+   npx wrangler secret put ANALYTICS_HASH_SECRET --config cloudflare/wrangler.toml
+   ```
 
-The URL and publishable key are browser-visible project identifiers. Never put the database password, service-role key, or any secret in this file, HTML, or chat.
+   Paste the generated value into Wrangler's prompt. Keep it private; do not put it in the website or commit it.
+5. Deploy the API:
 
-### 2. Allow the homepage to read only the two aggregate counts
+   ```powershell
+   npx wrangler deploy --config cloudflare/wrangler.toml
+   ```
 
-The initial database setup (`202610240001_analytics.sql`) has already been run. Now, in Supabase **SQL Editor**, open a new query. Copy the complete contents of `supabase/migrations/202610240002_public_counts.sql` into the editor and click **Run once**. This changes the count function so anonymous homepage visitors can call it. The function returns exactly two numbers; it does not grant direct reads of visitor or session rows.
+6. Copy the deployed Worker URL (for example, `https://truecalc-analytics.<account>.workers.dev`) into `apiUrl` in `js/analytics-config.js`, then commit and push that config change so Vercel deploys it.
 
-### 3. Configure and deploy the collector
+The site will not show live counts until the D1 database and Worker are deployed and `apiUrl` points to the Worker. The Worker allows requests only from the configured site origin and returns only aggregate counts. Origin checks are not authentication and do not prevent scripted abuse; monitor usage.
 
-Use the Supabase CLI in the repository after installing it:
+## Existing Supabase data
 
-```powershell
-supabase login
-supabase link --project-ref YOUR_PROJECT_REF
-supabase db push
-```
-
-If you already ran the SQL Editor migration, do not apply that same migration again through the CLI; use one migration path, not both.
-
-Generate a random secret with at least 32 characters and store it only in Supabase Function secrets. Configure the exact production website origin:
-
-```powershell
-supabase secrets set SITE_ORIGIN=https://YOUR_PRODUCTION_DOMAIN `
-  EASYCALC_PUBLISHABLE_KEY=YOUR_PUBLISHABLE_KEY `
-  ANALYTICS_HASH_SECRET=YOUR_RANDOM_SECRET
-```
-
-Supabase supplies `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to the Edge Function runtime. Confirm these exist in the deployed function; if not, set them in Supabase secrets. Never disclose or commit the service-role key.
-
-Deploy the public ingestion endpoint:
-
-```powershell
-supabase functions deploy collect-analytics --no-verify-jwt
-```
-
-The collector is public so visitors can send heartbeats. It accepts only the three expected values (`visitor_id`, `session_id`, `action`), exact site Origin, configured publishable key, and four fixed actions. It HMACs IDs server-side and calls the database with the service-role credential. Browser users have no direct table read/write privileges. Origin checks and public keys are not rate limits; monitor usage and enable provider/WAF protection if needed.
-
-### 4. Test
-
-1. Deploy the site and open the homepage.
-2. Open the homepage. The unique count should increase after the collector records the browser; the active count should show it within about 90 seconds.
-3. Open the homepage in another browser. The unique count should rise for that browser.
-4. For a deletion request, use the contact address in the footer and process deletion of the browser's visitor record and related sessions.
-5. Test the public RPC: it should return only `active_visitors` and `unique_visitors`; direct anonymous reads of either table must fail.
-
-No live counts appear until the public-count SQL, function secrets, function deployment, and site deployment are configured. The free Supabase plan has quotas—verify current limits and monitor usage before public launch.
-
-## Optional daily cleanup
-
-Old session rows can be removed periodically. If Supabase Cron is enabled, schedule `public.cleanup_analytics_sessions()` daily through a secure database job. Otherwise cleanup is optional; old sessions do not count as active, because online status only counts the last 90 seconds.
+The old Supabase project URL currently does not resolve, so its visitor data could not be exported or verified. The Cloudflare counter starts with a new total; historical counts are not copied automatically.

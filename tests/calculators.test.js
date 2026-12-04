@@ -257,10 +257,7 @@ test("analytics starts automatically and sends only random visitor/session IDs",
   let heartbeatDelay;
   localStorage.setItem("easycalc-analytics-consent", "denied");
   const window = {
-    EASYCALC_SUPABASE_CONFIG: {
-      url: "https://project.supabase.co",
-      publishableKey: "public-test-key",
-    },
+    TRUECALC_ANALYTICS_CONFIG: { apiUrl: "https://analytics.example.workers.dev" },
     localStorage,
     sessionStorage,
     crypto: require("node:crypto").webcrypto,
@@ -286,7 +283,7 @@ test("analytics starts automatically and sends only random visitor/session IDs",
   await new Promise((resolve) => setImmediate(resolve));
 
   assert.equal(requests.length, 1);
-  assert.equal(requests[0].url, "https://project.supabase.co/functions/v1/collect-analytics");
+  assert.equal(requests[0].url, "https://analytics.example.workers.dev/events");
   assert.deepEqual(
     Object.keys(requests[0].payload).sort(),
     ["action", "session_id", "visitor_id"].sort(),
@@ -318,10 +315,7 @@ test("public homepage count widget requests and renders only the two aggregate c
     visitorCountStatus: status,
   };
   const window = {
-    EASYCALC_SUPABASE_CONFIG: {
-      url: "https://project.supabase.co",
-      publishableKey: "public-test-key",
-    },
+    TRUECALC_ANALYTICS_CONFIG: { apiUrl: "https://analytics.example.workers.dev" },
     fetch: async (url, options) => {
       requests.push({ url, options });
       return {
@@ -342,13 +336,12 @@ test("public homepage count widget requests and renders only the two aggregate c
   await new Promise((resolve) => setImmediate(resolve));
 
   assert.equal(requests.length, 1);
-  assert.equal(requests[0].url, "https://project.supabase.co/rest/v1/rpc/get_analytics_counts");
-  assert.equal(requests[0].options.method, "POST");
-  assert.deepEqual(JSON.parse(requests[0].options.body), {});
+  assert.equal(requests[0].url, "https://analytics.example.workers.dev/counts");
+  assert.equal(requests[0].options.method, "GET");
   assert.equal(activeCount.textContent, "3");
   assert.equal(uniqueCount.textContent, "27");
   assert.equal(status.textContent, "Live estimate");
-  assert.equal(window.pollingDelay, 2_000);
+  assert.equal(window.pollingDelay, 5_000);
 });
 
 test("public homepage count widget reports unavailable counts when the RPC fails", async () => {
@@ -357,10 +350,7 @@ test("public homepage count widget reports unavailable counts when the RPC fails
   const status = { textContent: "Live estimate" };
   const warnings = [];
   const window = {
-    EASYCALC_SUPABASE_CONFIG: {
-      url: "https://project.supabase.co",
-      publishableKey: "public-test-key",
-    },
+    TRUECALC_ANALYTICS_CONFIG: { apiUrl: "https://analytics.example.workers.dev" },
     fetch: async () => ({ ok: false, status: 503 }),
     setInterval() {},
   };
@@ -388,21 +378,90 @@ test("public homepage count widget reports unavailable counts when the RPC fails
   assert.equal(warnings.length, 1);
 });
 
-test("public analytics count RPC reveals only aggregate counts, not visitor rows", () => {
-  const migration = fs.readFileSync(path.join(__dirname, "../supabase/migrations/202610240001_analytics.sql"), "utf8");
-  const publicCountsMigration = fs.readFileSync(path.join(__dirname, "../supabase/migrations/202610240002_public_counts.sql"), "utf8");
-  const config = fs.readFileSync(path.join(__dirname, "../js/supabase-config.js"), "utf8");
-  assert.match(migration, /enable row level security/);
-  assert.match(migration, /revoke all on public\.analytics_admins, public\.analytics_visitors, public\.analytics_sessions\s+from anon, authenticated/i);
-  assert.match(migration, /grant execute on function public\.update_analytics_presence[\s\S]*?to service_role/i);
-  assert.match(publicCountsMigration, /'unique_visitors', \(select count\(\*\) from public\.analytics_visitors\)/);
-  assert.match(publicCountsMigration, /count\(distinct visitor_id\)[\s\S]*?interval '90 seconds'/);
-  assert.match(publicCountsMigration, /grant execute on function public\.get_analytics_counts\(\) to anon, authenticated/);
-  assert.doesNotMatch(publicCountsMigration, /grant select on public\.analytics_(?:visitors|sessions) to anon/i);
-  assert.match(migration, /alter publication supabase_realtime add table public\.analytics_sessions/);
-  assert.match(config, /url: "https:\/\/yppcwbjwksssxrbfqsxk\.supabase\.co"/);
-  assert.match(config, /publishableKey: "(?:|sb_publishable_[^"]+)"/);
-  assert.doesNotMatch(config, /service.role|service_role/i);
+test("Cloudflare Worker returns only aggregate counts to the configured site origin", async () => {
+  const { default: worker } = await import("../cloudflare/worker.mjs");
+  const siteOrigin = "https://truecalc.vercel.app";
+  const env = {
+    SITE_ORIGIN: siteOrigin,
+    DB: {
+      prepare(sql) {
+        assert.match(sql, /analytics_stats/);
+        return {
+          async first() {
+            return { active_visitors: 2, unique_visitors: 19 };
+          },
+        };
+      },
+    },
+  };
+  const response = await worker.fetch(new Request("https://worker.example/counts", {
+    headers: { origin: siteOrigin },
+  }), env);
+
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("access-control-allow-origin"), siteOrigin);
+  assert.deepEqual(await response.json(), { active_visitors: 2, unique_visitors: 19 });
+
+  const rejected = await worker.fetch(new Request("https://worker.example/counts", {
+    headers: { origin: "https://attacker.example" },
+  }), env);
+  assert.equal(rejected.status, 403);
+});
+
+test("Cloudflare Worker hashes event IDs before storing and rejects invalid actions", async () => {
+  const { default: worker } = await import("../cloudflare/worker.mjs");
+  const statements = [];
+  const siteOrigin = "https://truecalc.vercel.app";
+  const env = {
+    SITE_ORIGIN: siteOrigin,
+    ANALYTICS_HASH_SECRET: "test-secret-value-that-is-at-least-32-bytes",
+    DB: {
+      prepare(sql) {
+        return {
+          bind(...values) {
+            return { sql, values };
+          },
+        };
+      },
+      async batch(batchStatements) {
+        statements.push(...batchStatements);
+        return batchStatements.map(() => ({ meta: { changes: 1 } }));
+      },
+    },
+  };
+  const visitorId = "8f14e45f-ea5b-4d34-a1b1-42654d239a3e";
+  const sessionId = "e4d909c2-68c5-4db4-b27d-08c3d6c9df8a";
+  const response = await worker.fetch(new Request("https://worker.example/events", {
+    method: "POST",
+    headers: { origin: siteOrigin, "content-type": "application/json" },
+    body: JSON.stringify({ visitor_id: visitorId, session_id: sessionId, action: "start" }),
+  }), env);
+
+  assert.equal(response.status, 204);
+  const storedIds = statements.flatMap((statement) => statement.values);
+  assert.ok(storedIds.every((value) => typeof value === "string" && /^[0-9a-f]{64}$/.test(value)));
+  assert.ok(!storedIds.includes(visitorId));
+  assert.ok(!storedIds.includes(sessionId));
+
+  const invalid = await worker.fetch(new Request("https://worker.example/events", {
+    method: "POST",
+    headers: { origin: siteOrigin, "content-type": "application/json" },
+    body: JSON.stringify({ visitor_id: visitorId, session_id: sessionId, action: "forget" }),
+  }), env);
+  assert.equal(invalid.status, 400);
+});
+
+test("Cloudflare analytics schema keeps a unique total and indexes active sessions", () => {
+  const migration = fs.readFileSync(path.join(__dirname, "../cloudflare/migrations/0001_visitor_counts.sql"), "utf8");
+  const config = fs.readFileSync(path.join(__dirname, "../js/analytics-config.js"), "utf8");
+  const worker = fs.readFileSync(path.join(__dirname, "../cloudflare/worker.mjs"), "utf8");
+  assert.match(migration, /CREATE TABLE analytics_visitors/);
+  assert.match(migration, /CREATE TABLE analytics_sessions/);
+  assert.match(migration, /CREATE TRIGGER analytics_visitor_inserted/);
+  assert.match(migration, /CREATE INDEX analytics_sessions_last_seen_idx/);
+  assert.match(worker, /FROM analytics_stats WHERE id = 1/);
+  assert.match(worker, /last_seen >= unixepoch\(\) - 90/);
+  assert.doesNotMatch(config, /supabase|publishableKey|service.role/i);
 });
 
 function createMemoryStorage() {

@@ -6,7 +6,7 @@
 (function (global) {
   "use strict";
 
-  const config = global.EASYCALC_SUPABASE_CONFIG || {};
+  const config = global.TRUECALC_ANALYTICS_CONFIG || {};
   const visitorKey = "easycalc-analytics-visitor";
   const sessionKey = "easycalc-analytics-session";
   let heartbeatId;
@@ -14,7 +14,7 @@
   let sessionStarted = false;
 
   function configured() {
-    return Boolean(config.url && config.publishableKey);
+    return Boolean(config.apiUrl);
   }
 
   function uuid(storage, key) {
@@ -46,12 +46,10 @@
 
     try {
       const response = await global.fetch(
-        config.collectorUrl ||
-          `${config.url.replace(/\/+$/, "")}/functions/v1/collect-analytics`,
+        `${config.apiUrl.replace(/\/+$/, "")}/events`,
         {
           method: "POST",
           headers: {
-            apikey: config.publishableKey,
             "content-type": "application/json",
           },
           body: JSON.stringify({
