@@ -4,6 +4,8 @@ TrueCalc is an independently created website with free calculators for everyday 
 
 Use the site at [truecalc.vercel.app](https://truecalc.vercel.app/).
 
+AI crawlers can use [robots.txt](https://truecalc.vercel.app/robots.txt) and the [LLM site guide](https://truecalc.vercel.app/llms.txt), with expanded factual notes in [llms-full.txt](https://truecalc.vercel.app/llms-full.txt).
+
 ## Calculators
 
 - Basic and scientific calculator

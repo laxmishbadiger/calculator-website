@@ -1,0 +1,18 @@
+# TrueCalc
+
+> TrueCalc is an independently created website offering free browser-based calculators for everyday math, money, health, and unit conversions.
+
+The homepage contains the calculator controls and tool directory in its initial HTML. JavaScript is required to perform interactive calculations. Calculator values and results stay in the browser and are not sent to the visitor-count analytics endpoint.
+
+## Website
+
+- [Homepage](https://truecalc.vercel.app/): Basic and scientific calculator, practical calculator directory, privacy information, and contact details.
+- [Calculator directory](https://truecalc.vercel.app/#calculator-tools): Percentage, fraction, loan payment, compound growth, BMI, and unit conversion tools.
+- [Privacy information](https://truecalc.vercel.app/#privacy-heading): Describes local calculations and anonymous visitor-count identifiers.
+
+## Project information
+
+- [Expanded site and calculator notes](https://truecalc.vercel.app/llms-full.txt): Factual summaries of available tools and their limitations.
+- [README](https://truecalc.vercel.app/README.md): Project overview, local run instructions, and tests.
+- [MIT License](https://truecalc.vercel.app/LICENSE): License terms for the source repository.
+

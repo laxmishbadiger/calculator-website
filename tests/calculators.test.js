@@ -544,6 +544,35 @@ test("Cloudflare analytics schema keeps a unique total and indexes active sessio
   assert.doesNotMatch(config, /supabase|publishableKey|service.role/i);
 });
 
+test("AI discovery files describe the static site and permit requested crawlers", () => {
+  const robots = fs.readFileSync(path.join(__dirname, "../robots.txt"), "utf8");
+  const llms = fs.readFileSync(path.join(__dirname, "../llms.txt"), "utf8");
+  const fullNotes = fs.readFileSync(path.join(__dirname, "../llms-full.txt"), "utf8");
+  const homepage = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8");
+  const schemaScript = homepage.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+
+  for (const crawler of [
+    "OAI-SearchBot",
+    "ChatGPT-User",
+    "PerplexityBot",
+    "ClaudeBot",
+    "Claude-Web",
+    "Google-Extended",
+    "Applebot-Extended",
+  ]) {
+    assert.match(robots, new RegExp(`User-agent: ${crawler}\\s+Allow: \\/`));
+  }
+  assert.match(robots, /Sitemap: https:\/\/truecalc\.vercel\.app\/sitemap\.xml/);
+  assert.match(llms, /https:\/\/truecalc\.vercel\.app\/llms-full\.txt/);
+  assert.match(fullNotes, /Calculator inputs and results are not sent to analytics/);
+  assert.ok(schemaScript, "homepage should expose JSON-LD");
+
+  const schema = JSON.parse(schemaScript[1]);
+  const types = schema["@graph"].map((item) => item["@type"]);
+  assert.deepEqual(types, ["Organization", "WebSite", "WebPage", "SoftwareApplication"]);
+  assert.match(homepage, /id="calculator-tools"/);
+});
+
 function createMemoryStorage() {
   const values = new Map();
   return {

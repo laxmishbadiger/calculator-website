@@ -34,22 +34,65 @@
     <link rel="stylesheet" href="css/style.css" />
     <link rel="icon" href="images/favicon.svg" type="image/svg+xml" />
     
-    <!-- JSON-LD Structured Data for Calculator -->
+    <!-- JSON-LD Structured Data -->
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
-      "@type": "WebApplication",
-      "name": "TrueCalc",
-      "description": "Free online math, finance, health, and unit conversion calculators with a basic and scientific calculator.",
-      "url": "https://truecalc.vercel.app/",
-      "applicationCategory": "CalculatorApplication",
-      "operatingSystem": "All",
-      "author": {
-        "@type": "Organization",
-        "name": "TrueCalc"
-      },
-      "featureList": "Basic arithmetic, scientific calculations, percentage calculator, fraction calculator, loan payment calculator, compound interest calculator, BMI calculator, unit converter, calculation history",
-      "license": "https://opensource.org/licenses/MIT"
+      "@graph": [
+        {
+          "@type": "Organization",
+          "@id": "https://truecalc.vercel.app/#organization",
+          "name": "TrueCalc",
+          "url": "https://truecalc.vercel.app/"
+        },
+        {
+          "@type": "WebSite",
+          "@id": "https://truecalc.vercel.app/#website",
+          "name": "TrueCalc",
+          "url": "https://truecalc.vercel.app/",
+          "publisher": {
+            "@id": "https://truecalc.vercel.app/#organization"
+          },
+          "inLanguage": "en"
+        },
+        {
+          "@type": "WebPage",
+          "@id": "https://truecalc.vercel.app/#webpage",
+          "name": "TrueCalc - Free Math, Finance, Health & Unit Calculators",
+          "url": "https://truecalc.vercel.app/",
+          "isPartOf": {
+            "@id": "https://truecalc.vercel.app/#website"
+          },
+          "about": {
+            "@id": "https://truecalc.vercel.app/#application"
+          },
+          "inLanguage": "en"
+        },
+        {
+          "@type": "SoftwareApplication",
+          "@id": "https://truecalc.vercel.app/#application",
+          "name": "TrueCalc",
+          "description": "Free browser-based calculators for arithmetic, scientific calculations, percentages, fractions, loan payments, compound growth, BMI, and unit conversions.",
+          "url": "https://truecalc.vercel.app/",
+          "applicationCategory": "Calculator",
+          "operatingSystem": "Any",
+          "browserRequirements": "A modern web browser with JavaScript enabled for interactive calculations.",
+          "isAccessibleForFree": true,
+          "inLanguage": "en",
+          "author": {
+            "@id": "https://truecalc.vercel.app/#organization"
+          },
+          "featureList": [
+            "Basic and scientific calculator",
+            "Percentage and fraction calculators",
+            "Loan payment and compound growth calculators",
+            "BMI calculator",
+            "Length, weight, area, volume, temperature, speed, data, and energy conversions",
+            "Calculation history for the current page session"
+          ],
+          "license": "https://opensource.org/licenses/MIT"
+        }
+      ]
     }
     </script>
   </head>

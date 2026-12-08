@@ -1,0 +1,52 @@
+# TrueCalc: expanded site and calculator notes
+
+## What is TrueCalc?
+
+TrueCalc is an independently created website with free calculators for everyday math, money, health, and unit conversions. Its homepage is delivered as static HTML, including the main calculator controls and tool directory. JavaScript performs interactive calculations in the browser; calculator inputs and results are not sent to the visitor-count analytics endpoint.
+
+## How does the basic and scientific calculator work?
+
+The basic calculator handles arithmetic and percentages. Scientific functions include sine, cosine, tangent, common and natural logarithms, exponentiation, square root, cube root, factorial, parentheses, pi, and e. Users can choose degrees or radians for trigonometric functions. Interactive calculations run in the browser.
+
+## How does the percentage calculator work?
+
+Enter an amount and percentage; TrueCalc calculates amount × percentage ÷ 100. Amounts may be positive or negative. The calculator validates the percentage field, displays the result and formula, and rejects values that cannot be represented as finite numbers. Calculations run locally in the browser.
+
+## How does the fraction calculator work?
+
+The fraction calculator adds, subtracts, multiplies, or divides two fractions, then reduces the result. Enter whole-number numerators and denominators; denominators cannot be zero, and division by a fraction equal to zero is rejected. The result and reduction method are shown in the browser.
+
+## How does the loan payment calculator work?
+
+The loan calculator estimates fixed monthly payments from the principal, annual interest rate, and term. It handles zero interest separately and reports estimated monthly payment, total payments, and interest. The estimate excludes fees, taxes, insurance, and lender-specific terms, so actual lender costs may differ.
+
+## How does the compound growth calculator work?
+
+Enter a starting amount, annual rate, time period, and compounding frequency to estimate an ending balance and growth. Supported frequencies are annual, semiannual, quarterly, monthly, and daily. The estimate assumes a constant rate and no additional deposits, fees, or taxes; it is not a forecast or investment advice.
+
+## How does the BMI calculator work?
+
+The BMI calculator accepts metric or imperial weight and height, converts imperial values to metric units, and calculates BMI as weight in kilograms divided by height in meters squared. Adult categories are general screening information, not a medical diagnosis; they may not apply to children, pregnancy, or every individual.
+
+## Which measurements does the unit converter support?
+
+The converter handles length, weight, area, volume, temperature, speed, data storage, and energy. Most conversions scale through a standard base unit; temperature uses Celsius conversion formulas. Data storage uses decimal units, where 1 KB equals 1,000 bytes. Temperatures below absolute zero are rejected.
+
+## Does TrueCalc provide medical or financial advice?
+
+No. Health and finance outputs are estimates for general information, not professional medical, tax, or financial advice. Review each calculator's displayed assumptions and limitations.
+
+## What data does the visitor counter receive?
+
+The browser sends random pseudonymous browser and session identifiers plus fixed presence actions to estimate visitor totals. Calculator inputs and results are not sent to analytics. Clearing browser storage or using another browser or device may count the same person again. The analytics provider may process standard connection metadata while serving requests.
+
+## Does TrueCalc provide an API or agent action endpoint?
+
+TrueCalc does not currently expose a public OpenAPI or MCP endpoint. Calculator tools are designed for people to use in the browser, and calculations execute locally; there is no remote inventory, booking, or account action for an agent API to manage.
+
+## Further information
+
+- [TrueCalc homepage](https://truecalc.vercel.app/)
+- [Project README](https://truecalc.vercel.app/README.md)
+- [MIT License](https://truecalc.vercel.app/LICENSE)
+
